@@ -23,10 +23,29 @@ app = FastAPI(
     version="1.0.0",
 )
 
+# Allowed CORS Origins
+origins = [
+    "https://frontend-7xi.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "http://localhost:3000",
+]
+
+# Allow additional custom origins via environment variable
+cors_env = os.environ.get("ALLOWED_ORIGINS")
+if cors_env:
+    for o in cors_env.split(","):
+        cleaned = o.strip()
+        if cleaned and cleaned not in origins:
+            origins.append(cleaned)
+
 # Enable CORS for frontend integration
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

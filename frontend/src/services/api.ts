@@ -8,7 +8,8 @@ import {
   SolarPathSeason,
 } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+const rawBaseUrl = import.meta.env.VITE_API_URL ?? 'https://pso-solar-panel.onrender.com';
+const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
 export const defaultSolarParams: SolarSystemParams = {
   latitude: 14.5,

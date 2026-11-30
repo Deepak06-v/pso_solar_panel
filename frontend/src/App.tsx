@@ -5,6 +5,7 @@ import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { SolarPanel3D } from './components/SolarPanel3D';
 import { PSOEquationExplainer } from './components/PSOEquationExplainer';
+import { FitnessFunctionExplainer } from './components/FitnessFunctionExplainer';
 import { PSOSimulationView } from './components/PSOSimulationView';
 import { ExperimentLab } from './components/ExperimentLab';
 import { ResultsDashboard } from './components/ResultsDashboard';
@@ -427,11 +428,32 @@ export function App() {
           <PSOEquationExplainer />
         </section>
 
-        {/* 4. Live Simulation */}
+        {/* 4. Understanding the Fitness Function */}
+        <section id="fitness-function" className="flex flex-col gap-6 scroll-mt-24 pt-4 border-t border-[#E5E5E5]">
+          <div>
+            <div className="text-xs uppercase tracking-widest font-mono text-[#888888] mb-1">
+              Section 04 / Objective Evaluation
+            </div>
+            <h2 className="text-2xl font-semibold text-[#111111]">
+              Understanding the Fitness Function
+            </h2>
+            <p className="text-sm text-[#666666] mt-1 max-w-2xl leading-relaxed">
+              How does PSO decide whether a solar panel orientation is good or bad?
+            </p>
+          </div>
+
+          <FitnessFunctionExplainer
+            solarParams={solarParams}
+            optimizationResult={optimizationResult}
+            onApplyOrientation={handleApplyOrientation}
+          />
+        </section>
+
+        {/* 5. Live Simulation */}
         <section id="pso-simulation" className="flex flex-col gap-6 scroll-mt-24 pt-4 border-t border-[#E5E5E5]">
           <div>
             <div className="text-xs uppercase tracking-widest font-mono text-[#888888] mb-1">
-              Section 04 / Swarm Kinematics
+              Section 05 / Swarm Kinematics
             </div>
             <h2 className="text-2xl font-semibold text-[#111111]">
               Live Simulation Search Space
@@ -456,11 +478,11 @@ export function App() {
           )}
         </section>
 
-        {/* 5. Experiment Controls */}
+        {/* 6. Experiment Controls */}
         <section id="experiment-lab" className="flex flex-col gap-6 scroll-mt-24 pt-4 border-t border-[#E5E5E5]">
           <div>
             <div className="text-xs uppercase tracking-widest font-mono text-[#888888] mb-1">
-              Section 05 / Experimentation
+              Section 06 / Experimentation
             </div>
             <h2 className="text-2xl font-semibold text-[#111111]">
               Experiment Controls
@@ -486,11 +508,11 @@ export function App() {
           />
         </section>
 
-        {/* 6. Results */}
+        {/* 7. Results */}
         <section id="results" className="flex flex-col gap-6 scroll-mt-24 pt-4 border-t border-[#E5E5E5]">
           <div>
             <div className="text-xs uppercase tracking-widest font-mono text-[#888888] mb-1">
-              Section 06 / Results & Analytics
+              Section 07 / Results & Analytics
             </div>
             <h2 className="text-2xl font-semibold text-[#111111]">
               Optimization Results & Convergence

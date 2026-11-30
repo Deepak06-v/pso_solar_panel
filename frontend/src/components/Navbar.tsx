@@ -20,6 +20,7 @@ export const Navbar: React.FC<NavbarProps> = ({ backendHealthy }) => {
   const navLinks = [
     { label: 'Solar Model', href: '#solar-problem' },
     { label: 'Understanding PSO', href: '#understanding-pso' },
+    { label: 'Fitness Function', href: '#fitness-function' },
     { label: 'Live Simulation', href: '#pso-simulation' },
     { label: 'Experiment Lab', href: '#experiment-lab' },
     { label: 'Results', href: '#results' },

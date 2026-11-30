@@ -381,13 +381,38 @@ export const PSOSimulationView: React.FC<PSOSimulationViewProps> = ({
       ctx.fill();
 
       if (isSelected) {
+        // High-contrast selection halo
+        ctx.beginPath();
+        ctx.arc(px, py, 9, 0, 2 * Math.PI);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(px, py, 11, 0, 2 * Math.PI);
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Connect particle to its personal best position with dashed line
+        const [pbx, pby] = toCanvasCoords(p.pbest_position[0], p.pbest_position[1], width, height);
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(pbx, pby);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+
         ctx.fillStyle = '#FFFFFF';
         ctx.strokeStyle = '#0F172A';
         ctx.lineWidth = 2;
-        ctx.font = '600 10px "IBM Plex Mono", monospace';
+        ctx.font = '700 11px "IBM Plex Mono", monospace';
         ctx.textAlign = 'left';
-        ctx.strokeText(`P${p.id}`, px + 7, py - 4);
-        ctx.fillText(`P${p.id}`, px + 7, py - 4);
+        ctx.strokeText(`P${p.id}`, px + 10, py - 4);
+        ctx.fillText(`P${p.id}`, px + 10, py - 4);
       }
     });
 
@@ -668,39 +693,68 @@ export const PSOSimulationView: React.FC<PSOSimulationViewProps> = ({
         </div>
       </div>
 
-      {/* Selected Particle Telemetry */}
+      {/* Selected Particle Telemetry (Requirement 6: Connected to Fitness Function) */}
       {selectedParticle && (
-        <div className="border border-[#E5E5E5] p-4 rounded-md bg-[#FAFAFA] flex flex-wrap items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-3">
-            <span className="font-mono font-semibold text-white bg-[#111111] px-2 py-1 rounded">
-              P{selectedParticle.id}
-            </span>
-            <div>
-              <span className="text-[#111111] font-medium">Particle Telemetry:</span>{' '}
-              <span className="font-mono text-[#666666]">
-                [{selectedParticle.position[0].toFixed(1)}° Tilt, {selectedParticle.position[1].toFixed(1)}° Az]
+        <div className="border border-[#E5E5E5] p-5 rounded-md bg-[#FAFAFA] flex flex-col gap-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5E5E5]">
+            <div className="flex items-center gap-3">
+              <span className="font-mono font-semibold text-white bg-[#111111] px-2.5 py-1 rounded">
+                Particle P{selectedParticle.id}
               </span>
+              <div>
+                <span className="text-[#111111] font-semibold">Active Candidate Orientation:</span>{' '}
+                <span className="font-mono text-[#111111] font-bold">
+                  [{selectedParticle.position[0].toFixed(1)}° Tilt, {selectedParticle.position[1].toFixed(1)}° Azimuth]
+                </span>
+              </div>
+            </div>
+
+            <div className="text-[11px] font-mono text-[#666666] bg-white border border-[#E5E5E5] px-2.5 py-1 rounded">
+              Iteration {currentRecord.iteration} Evaluation
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <div>
-              <span className="text-[#666666]">Fitness: </span>
-              <span className="font-mono font-medium text-[#111111]">
-                {selectedParticle.fitness.toFixed(4)} kWh/day
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-1">
+            <div className="border border-[#E5E5E5] p-3 rounded bg-white">
+              <span className="text-[11px] text-[#888888] block">Current Fitness f(β, γ)</span>
+              <span className="font-mono font-semibold text-[#111111] text-sm">
+                {selectedParticle.fitness.toFixed(4)}
               </span>
+              <span className="text-[10px] text-[#666666] ml-1">kWh/day</span>
             </div>
-            <div>
-              <span className="text-[#666666]">Velocity: </span>
-              <span className="font-mono font-medium text-[#111111]">
-                [{selectedParticle.velocity[0].toFixed(2)}, {selectedParticle.velocity[1].toFixed(2)}]
+
+            <div className="border border-[#E5E5E5] p-3 rounded bg-white">
+              <span className="text-[11px] text-[#888888] block">Personal Best (PBestᵢ)</span>
+              <span className="font-mono font-semibold text-emerald-800 text-sm">
+                {selectedParticle.pbest_fitness.toFixed(4)}
               </span>
+              <span className="text-[10px] text-[#666666] ml-1">kWh/day</span>
             </div>
-            <div>
-              <span className="text-[#666666]">Personal Best: </span>
-              <span className="font-mono font-medium text-[#111111]">
-                {selectedParticle.pbest_fitness.toFixed(4)} kWh/day
+
+            <div className="border border-[#E5E5E5] p-3 rounded bg-white">
+              <span className="text-[11px] text-[#888888] block">Global Best (GBest)</span>
+              <span className="font-mono font-semibold text-amber-800 text-sm">
+                {currentRecord.gbest_fitness.toFixed(4)}
               </span>
+              <span className="text-[10px] text-[#666666] ml-1">kWh/day</span>
+            </div>
+
+            <div className="border border-[#E5E5E5] p-3 rounded bg-white">
+              <span className="text-[11px] text-[#888888] block">Gap to Swarm GBest</span>
+              <span className="font-mono font-semibold text-[#111111] text-sm">
+                {(selectedParticle.fitness - currentRecord.gbest_fitness).toFixed(4)}
+              </span>
+              <span className="text-[10px] text-[#666666] ml-1">kWh/day</span>
+            </div>
+          </div>
+
+          <div className="text-[11px] text-[#666666] flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E5E5]">
+            <div>
+              <span className="font-semibold text-[#111111]">Fitness Evaluation: </span>
+              Evaluated by mathematical objective function <span className="font-mono font-medium text-[#111111]">f(β, γ) = (1/12) × ∑ E_d</span> across clear-sky transposition model.
+            </div>
+            <div className="font-mono text-[#444444]">
+              Velocity: [{selectedParticle.velocity[0].toFixed(2)}, {selectedParticle.velocity[1].toFixed(2)}]
             </div>
           </div>
         </div>
