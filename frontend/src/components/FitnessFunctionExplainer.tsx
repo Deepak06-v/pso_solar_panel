@@ -46,12 +46,12 @@ export const FitnessFunctionExplainer: React.FC<FitnessFunctionExplainerProps> =
     }
   };
 
-  const gbestFitness = optimizationResult?.best_energy_kwh_per_day;
   const currentFitness = liveEvaluation?.energy_kwh_per_day;
 
   let gbestComparisonText = '';
   let isBetterThanGBest = false;
-  if (currentFitness !== undefined && gbestFitness !== undefined) {
+  if (currentFitness !== undefined && optimizationResult) {
+    const gbestFitness = optimizationResult.best_energy_kwh_per_day;
     const diff = currentFitness - gbestFitness;
     const pct = (diff / gbestFitness) * 100;
     if (Math.abs(diff) < 0.0001) {
