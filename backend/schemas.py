@@ -73,6 +73,7 @@ class ParticleState(BaseModel):
 
 class IterationRecord(BaseModel):
     iteration: int
+    evaluations: int = 0
     particles: List[ParticleState]
     gbest_position: List[float]
     gbest_fitness: float
@@ -93,6 +94,7 @@ class OptimizationResponse(BaseModel):
     percentage_improvement: float
     iterations_completed: int
     num_particles: int
+    total_evaluations: int = 0
     convergence_history: List[Dict[str, Any]]
     iterations: List[IterationRecord]
     pso_params: PSOParams
@@ -120,3 +122,189 @@ class LandscapeResponse(BaseModel):
     optimal_tilt: float
     optimal_azimuth: float
     optimal_energy: float
+
+
+# --- Genetic Algorithm & Comparative Analysis Schemas ---
+
+class GAParams(BaseModel):
+    population_size: int = Field(default=20, ge=4, le=100, description="Number of chromosomes per generation")
+    max_evaluations: int = Field(default=1020, ge=20, le=10000, description="Maximum fitness evaluation budget")
+    tournament_size: int = Field(default=3, ge=2, le=10, description="Tournament selection size k")
+    crossover_prob: float = Field(default=0.8, ge=0.0, le=1.0, description="BLX-alpha crossover probability")
+    blx_alpha: float = Field(default=0.5, ge=0.0, le=1.0, description="BLX-alpha blend expansion factor")
+    mutation_prob: float = Field(default=0.1, ge=0.0, le=1.0, description="Gaussian mutation probability per gene")
+    mutation_scale: float = Field(default=0.05, ge=0.001, le=0.5, description="Gaussian mutation std as fraction of range")
+    elitism_count: int = Field(default=1, ge=0, le=5, description="Number of top elite individuals preserved without re-evaluation")
+    random_seed: Optional[int] = Field(default=42, description="Random seed for reproducibility")
+
+
+class ChromosomeState(BaseModel):
+    id: int
+    position: List[float]  # [tilt, azimuth]
+    fitness: float
+    is_elite: bool = False
+    origin: str = "init"  # "init" | "elite" | "crossover" | "mutation"
+
+
+class GenerationRecord(BaseModel):
+    generation: int
+    evaluations: int
+    chromosomes: List[ChromosomeState]
+    best_position: List[float]
+    best_fitness: float
+    best_improved: bool
+    mean_fitness: float
+    worst_fitness: float
+
+
+class GAOptimizationRequest(BaseModel):
+    run_id: Optional[str] = None
+    ga_params: Optional[GAParams] = None
+    solar_params: Optional[SolarSystemParams] = None
+    boundaries: Optional[SearchBoundaries] = None
+    initial_orientation: Optional[Dict[str, float]] = None
+
+
+class GAOptimizationResponse(BaseModel):
+    run_id: str
+    timestamp: str
+    algorithm: str = "GA"
+    best_tilt: float
+    best_azimuth: float
+    best_energy_kwh_per_day: float
+    initial_tilt: float
+    initial_azimuth: float
+    initial_energy_kwh_per_day: float
+    absolute_improvement_kwh: float
+    percentage_improvement: float
+    generations_completed: int
+    population_size: int
+    total_evaluations: int
+    convergence_history: List[Dict[str, Any]]
+    generations: List[GenerationRecord]
+    ga_params: GAParams
+    solar_params: SolarSystemParams
+    boundaries: SearchBoundaries
+    runtime_seconds: float
+
+
+class ReferenceSolution(BaseModel):
+    tilt: float
+    azimuth: float
+    energy_kwh_per_day: float
+    grid_points_evaluated: int
+    tilt_step_deg: float
+    azimuth_step_deg: float
+    label: str = "Grid-search approximation (1° resolution)"
+
+
+class CompareSingleRequest(BaseModel):
+    pso_params: Optional[PSOParams] = None
+    ga_params: Optional[GAParams] = None
+    solar_params: Optional[SolarSystemParams] = None
+    boundaries: Optional[SearchBoundaries] = None
+    evaluation_budget: Optional[int] = Field(default=None, ge=20, le=10000)
+    initial_orientation: Optional[Dict[str, float]] = None
+
+
+class CompareSingleResponse(BaseModel):
+    comparison_id: str
+    timestamp: str
+    evaluation_budget: int
+    pso_result: OptimizationResponse
+    ga_result: GAOptimizationResponse
+    reference: ReferenceSolution
+    pso_gap_pct: float
+    ga_gap_pct: float
+
+
+class CompareExperimentRequest(BaseModel):
+    pso_params: Optional[PSOParams] = None
+    ga_params: Optional[GAParams] = None
+    solar_params: Optional[SolarSystemParams] = None
+    boundaries: Optional[SearchBoundaries] = None
+    num_runs: int = Field(default=30, ge=2, le=50, description="Number of independent paired runs")
+    evaluation_budget: int = Field(default=1020, ge=20, le=5000, description="Equal fitness evaluation budget per run")
+    base_seed: int = Field(default=42, description="Starting seed for deterministic run schedule")
+    success_threshold_pct: float = Field(default=1.0, gt=0.0, le=20.0, description="Max optimization gap (%) for success")
+    significance_level: float = Field(default=0.05, gt=0.0, lt=0.5, description="Alpha threshold for Mann-Whitney U test")
+
+
+class AlgorithmRunSummary(BaseModel):
+    run_index: int
+    seed: int
+    best_tilt: float
+    best_azimuth: float
+    best_energy: float
+    runtime_seconds: float
+    total_evaluations: int
+    optimization_gap_pct: float
+    success: bool
+    convergence: List[Dict[str, Any]]
+
+
+class AlgorithmStatsSummary(BaseModel):
+    algorithm: str
+    best_fitness: float
+    mean_best_fitness: float
+    median_best_fitness: float
+    worst_best_fitness: float
+    std_dev: float
+    q1: float
+    q3: float
+    iqr: float
+    mean_execution_time: float
+    median_execution_time: float
+    std_execution_time: float
+    min_execution_time: float
+    max_execution_time: float
+    best_tilt: float
+    best_azimuth: float
+    mean_optimization_gap_pct: float
+    success_rate_pct: float
+    all_fitness_values: List[float]
+    all_runtime_values: List[float]
+
+
+class MannWhitneyResult(BaseModel):
+    u_statistic: float
+    p_value: float
+    significance_level: float
+    is_significant: bool
+    better_median_algorithm: str
+    interpretation: str
+
+
+class WinnerAnalysis(BaseModel):
+    accuracy_leader: str
+    consistency_leader: str
+    speed_leader: str
+    convergence_leader: str
+    overall_recommendation: str
+    has_tradeoffs: bool
+    narrative: List[str]
+
+
+class CompareExperimentResponse(BaseModel):
+    experiment_id: str
+    timestamp: str
+    num_runs: int
+    evaluation_budget: int
+    base_seed: int
+    seed_schedule: List[int]
+    success_threshold_pct: float
+    pso_params: PSOParams
+    ga_params: GAParams
+    solar_params: SolarSystemParams
+    boundaries: SearchBoundaries
+    reference: ReferenceSolution
+    pso_runs: List[AlgorithmRunSummary]
+    ga_runs: List[AlgorithmRunSummary]
+    pso_stats: AlgorithmStatsSummary
+    ga_stats: AlgorithmStatsSummary
+    aggregated_convergence: List[Dict[str, Any]]
+    mann_whitney: MannWhitneyResult
+    winner_analysis: WinnerAnalysis
+    representative_pso: OptimizationResponse
+    representative_ga: GAOptimizationResponse
+    total_runtime_seconds: float

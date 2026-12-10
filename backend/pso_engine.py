@@ -35,6 +35,8 @@ class PSOOptimizer:
         boundaries: SearchBoundaries,
         initial_orientation: Optional[Dict[str, float]] = None,
         run_id: Optional[str] = None,
+        max_evaluations: Optional[int] = None,
+        verbose: bool = True,
     ) -> OptimizationResponse:
         start_time = time.time()
         run_id = run_id or f"run-{uuid.uuid4().hex[:8]}"
@@ -77,11 +79,12 @@ class PSOOptimizer:
         # 2. Initialize velocities (random between -0.5*v_max and 0.5*v_max)
         velocities = rng.uniform(low=-0.5 * v_max, high=0.5 * v_max, size=(num_particles, 2))
 
-        # 3. Evaluate initial fitness for all particles
-        fitness = np.zeros(num_particles, dtype=float)
-        for i in range(num_particles):
-            res = self.solar_engine.evaluate_orientation(positions[i, 0], positions[i, 1], solar_params)
-            fitness[i] = res["energy_kwh_per_day"]
+        # 3. Evaluate initial fitness for all particles (respecting max_evaluations if provided)
+        if max_evaluations is not None and max_evaluations < num_particles:
+            raise ValueError(f"Evaluation budget ({max_evaluations}) must be at least swarm size ({num_particles}).")
+
+        fitness = self.solar_engine.evaluate_batch(positions[:, 0], positions[:, 1], solar_params)
+        eval_count = int(num_particles)
 
         # 4. Initialize Personal Best (PBest)
         pbest_positions = np.copy(positions)
@@ -93,18 +96,19 @@ class PSOOptimizer:
         gbest_fitness = float(pbest_fitness[best_idx])
 
         # Logging initial swarm state
-        initial_pos_sample = [f"P{i+1}: [{positions[i, 0]:.1f}°, {positions[i, 1]:.1f}°]" for i in range(min(4, num_particles))]
-        print(f"\n==================== [PSO RUN {run_id}] ====================")
-        print(f"Timestamp: {timestamp}")
-        print(f"Random seed: {pso_params.random_seed}")
-        print(f"Swarm: {num_particles} particles, {num_iterations} iterations")
-        print(f"Coefficients: w={w:.3f}, c1={c1:.3f}, c2={c2:.3f}, v_limit={pso_params.velocity_limit_factor:.2f}")
-        print(f"Solar site: lat={solar_params.latitude}°, lon={solar_params.longitude}°, alt={solar_params.altitude}m")
-        print(f"Solar panel: area={solar_params.panel_area_m2}m², eff={solar_params.panel_efficiency*100:.1f}%, albedo={solar_params.ground_albedo}")
-        print(f"Boundaries: tilt=[{boundaries.min_tilt}°, {boundaries.max_tilt}°], azimuth=[{boundaries.min_azimuth}°, {boundaries.max_azimuth}°]")
-        print(f"Initial sample positions: {', '.join(initial_pos_sample)}")
-        print(f"Initial GBest (Iter 0): {gbest_fitness:.4f} kWh/day at [{gbest_position[0]:.2f}°, {gbest_position[1]:.2f}°]")
-        print(f"Baseline comparison: {initial_energy:.4f} kWh/day at [{init_tilt:.1f}°, {init_az:.1f}°]")
+        if verbose:
+            initial_pos_sample = [f"P{i+1}: [{positions[i, 0]:.1f}°, {positions[i, 1]:.1f}°]" for i in range(min(4, num_particles))]
+            print(f"\n==================== [PSO RUN {run_id}] ====================")
+            print(f"Timestamp: {timestamp}")
+            print(f"Random seed: {pso_params.random_seed}")
+            print(f"Swarm: {num_particles} particles, {num_iterations} iterations")
+            print(f"Coefficients: w={w:.3f}, c1={c1:.3f}, c2={c2:.3f}, v_limit={pso_params.velocity_limit_factor:.2f}")
+            print(f"Solar site: lat={solar_params.latitude}°, lon={solar_params.longitude}°, alt={solar_params.altitude}m")
+            print(f"Solar panel: area={solar_params.panel_area_m2}m², eff={solar_params.panel_efficiency*100:.1f}%, albedo={solar_params.ground_albedo}")
+            print(f"Boundaries: tilt=[{boundaries.min_tilt}°, {boundaries.max_tilt}°], azimuth=[{boundaries.min_azimuth}°, {boundaries.max_azimuth}°]")
+            print(f"Initial sample positions: {', '.join(initial_pos_sample)}")
+            print(f"Initial GBest (Iter 0): {gbest_fitness:.4f} kWh/day at [{gbest_position[0]:.2f}°, {gbest_position[1]:.2f}°]")
+            print(f"Baseline comparison: {initial_energy:.4f} kWh/day at [{init_tilt:.1f}°, {init_az:.1f}°]")
 
         # Records of each iteration for frontend playback & scrub controls
         iterations_records: List[IterationRecord] = []
@@ -127,6 +131,7 @@ class PSOOptimizer:
         iterations_records.append(
             IterationRecord(
                 iteration=0,
+                evaluations=eval_count,
                 particles=iter0_particles,
                 gbest_position=[float(round(gbest_position[0], 2)), float(round(gbest_position[1], 2))],
                 gbest_fitness=float(round(gbest_fitness, 4)),
@@ -137,6 +142,7 @@ class PSOOptimizer:
 
         convergence_history.append({
             "iteration": 0,
+            "evaluations": eval_count,
             "gbest_energy": float(round(gbest_fitness, 4)),
             "mean_energy": float(round(float(np.mean(fitness)), 4)),
             "gbest_tilt": float(round(gbest_position[0], 2)),
@@ -144,7 +150,17 @@ class PSOOptimizer:
         })
 
         # --- Main PSO Loop ---
-        for it in range(1, num_iterations + 1):
+        executed_iterations = 0
+        max_iter_loop = num_iterations
+        if max_evaluations is not None:
+            remaining_budget = max_evaluations - eval_count
+            max_allowed_iters = (remaining_budget + num_particles - 1) // num_particles
+            max_iter_loop = max(0, max_allowed_iters)
+
+        for it in range(1, max_iter_loop + 1):
+            if max_evaluations is not None and eval_count >= max_evaluations:
+                break
+
             gbest_improved_this_iter = False
 
             # Draw independent random vectors r1 and r2 for cognitive and social components
@@ -175,11 +191,20 @@ class PSOOptimizer:
 
             positions = new_positions
 
-            # 10. Re-evaluate fitness
-            for i in range(num_particles):
-                res = self.solar_engine.evaluate_orientation(positions[i, 0], positions[i, 1], solar_params)
-                fitness[i] = res["energy_kwh_per_day"]
+            # 10. Re-evaluate fitness (handling partial final iteration cleanly if budget is hit)
+            eval_limit_this_iter = num_particles
+            if max_evaluations is not None:
+                eval_limit_this_iter = min(num_particles, max_evaluations - eval_count)
 
+            new_fitness = self.solar_engine.evaluate_batch(
+                positions[:eval_limit_this_iter, 0],
+                positions[:eval_limit_this_iter, 1],
+                solar_params,
+            )
+            fitness[:eval_limit_this_iter] = new_fitness
+            eval_count += int(eval_limit_this_iter)
+
+            for i in range(eval_limit_this_iter):
                 # 11. Update PBest only when fitness strictly improves
                 if fitness[i] > pbest_fitness[i]:
                     pbest_fitness[i] = fitness[i]
@@ -191,6 +216,8 @@ class PSOOptimizer:
                 gbest_fitness = float(pbest_fitness[current_best_idx])
                 gbest_position = np.copy(pbest_positions[current_best_idx])
                 gbest_improved_this_iter = True
+
+            executed_iterations = it
 
             # 13. Save full iteration history
             iter_particles: List[ParticleState] = []
@@ -209,6 +236,7 @@ class PSOOptimizer:
             iterations_records.append(
                 IterationRecord(
                     iteration=it,
+                    evaluations=eval_count,
                     particles=iter_particles,
                     gbest_position=[float(round(gbest_position[0], 2)), float(round(gbest_position[1], 2))],
                     gbest_fitness=float(round(gbest_fitness, 4)),
@@ -219,6 +247,7 @@ class PSOOptimizer:
 
             convergence_history.append({
                 "iteration": it,
+                "evaluations": eval_count,
                 "gbest_energy": float(round(gbest_fitness, 4)),
                 "mean_energy": float(round(float(np.mean(fitness)), 4)),
                 "gbest_tilt": float(round(gbest_position[0], 2)),
@@ -230,12 +259,13 @@ class PSOOptimizer:
         abs_diff = float(round(gbest_fitness - initial_energy, 4))
         pct_imp = float(round((abs_diff / initial_energy * 100.0) if initial_energy > 1e-6 else 0.0, 2))
 
-        final_pos_sample = [f"P{i+1}: [{positions[i, 0]:.1f}°, {positions[i, 1]:.1f}°]" for i in range(min(4, num_particles))]
-        print(f"Final sample positions: {', '.join(final_pos_sample)}")
-        print(f"Final GBest (Iter {num_iterations}): {gbest_fitness:.4f} kWh/day at [{gbest_position[0]:.2f}°, {gbest_position[1]:.2f}°]")
-        print(f"Improvement: +{abs_diff:.4f} kWh/day (+{pct_imp:.2f}%)")
-        print(f"Executed iterations: {len(iterations_records)-1}, Duration: {runtime:.3f}s")
-        print(f"===========================================================\n")
+        if verbose:
+            final_pos_sample = [f"P{i+1}: [{positions[i, 0]:.1f}°, {positions[i, 1]:.1f}°]" for i in range(min(4, num_particles))]
+            print(f"Final sample positions: {', '.join(final_pos_sample)}")
+            print(f"Final GBest (Iter {executed_iterations}): {gbest_fitness:.4f} kWh/day at [{gbest_position[0]:.2f}°, {gbest_position[1]:.2f}°]")
+            print(f"Total evaluations: {eval_count}, Improvement: +{abs_diff:.4f} kWh/day (+{pct_imp:.2f}%)")
+            print(f"Executed iterations: {len(iterations_records)-1}, Duration: {runtime:.3f}s")
+            print(f"===========================================================\n")
 
         return OptimizationResponse(
             run_id=run_id,
@@ -248,14 +278,15 @@ class PSOOptimizer:
             initial_energy_kwh_per_day=float(round(initial_energy, 4)),
             absolute_improvement_kwh=abs_diff,
             percentage_improvement=pct_imp,
-            iterations_completed=num_iterations,
+            iterations_completed=executed_iterations,
             num_particles=num_particles,
+            total_evaluations=eval_count,
             convergence_history=convergence_history,
             iterations=iterations_records,
             pso_params=pso_params,
             solar_params=solar_params,
             boundaries=boundaries,
-            runtime_seconds=float(round(runtime, 3)),
+            runtime_seconds=float(round(runtime, 4)),
         )
 
     def generate_landscape(
@@ -271,15 +302,9 @@ class PSOOptimizer:
         tilts = np.linspace(boundaries.min_tilt, boundaries.max_tilt, grid_resolution)
         azimuths = np.linspace(boundaries.min_azimuth, boundaries.max_azimuth, grid_resolution)
 
-        # Precompute solar geometry once for high speed
-        self.solar_engine.get_precomputed_data(solar_params)
-
-        energy_matrix = np.zeros((len(azimuths), len(tilts)), dtype=float)
-
-        for i, az in enumerate(azimuths):
-            for j, t in enumerate(tilts):
-                res = self.solar_engine.evaluate_orientation(t, az, solar_params)
-                energy_matrix[i, j] = res["energy_kwh_per_day"]
+        tt, aa = np.meshgrid(tilts, azimuths)
+        flat_energies = self.solar_engine.evaluate_batch(tt.ravel(), aa.ravel(), solar_params)
+        energy_matrix = flat_energies.reshape(len(azimuths), len(tilts))
 
         min_val = float(np.min(energy_matrix))
         max_val = float(np.max(energy_matrix))

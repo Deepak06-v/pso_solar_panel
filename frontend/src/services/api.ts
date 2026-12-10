@@ -2,8 +2,14 @@ import {
   SolarSystemParams,
   SearchBoundaries,
   PSOParams,
+  GAParams,
+  BenchmarkConfig,
   EvaluationResponse,
   OptimizationResponse,
+  GAOptimizationResponse,
+  CompareSingleResponse,
+  CompareExperimentResponse,
+  ReferenceSolution,
   LandscapeResponse,
   SolarPathSeason,
 } from '../types';
@@ -39,6 +45,26 @@ export const defaultPSOParams: PSOParams = {
   c2: 1.49,
   random_seed: 42,
   velocity_limit_factor: 0.20,
+};
+
+export const defaultGAParams: GAParams = {
+  population_size: 20,
+  max_evaluations: 1020,
+  tournament_size: 3,
+  crossover_prob: 0.8,
+  blx_alpha: 0.5,
+  mutation_prob: 0.1,
+  mutation_scale: 0.05,
+  elitism_count: 1,
+  random_seed: 42,
+};
+
+export const defaultBenchmarkConfig: BenchmarkConfig = {
+  num_runs: 30,
+  evaluation_budget: 1020,
+  base_seed: 42,
+  success_threshold_pct: 1.0,
+  significance_level: 0.05,
 };
 
 export async function checkBackendHealth(): Promise<{ healthy: boolean; details?: any }> {
@@ -149,6 +175,113 @@ export async function fetchSolarPaths(
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Solar path request failed' }));
     throw new Error(err.detail || 'Solar path request failed');
+  }
+  return res.json();
+}
+
+export async function runGAOptimization(
+  gaParams: GAParams = defaultGAParams,
+  solarParams: SolarSystemParams = defaultSolarParams,
+  boundaries: SearchBoundaries = defaultBoundaries,
+  initialOrientation?: { tilt: number; azimuth: number },
+  signal?: AbortSignal
+): Promise<GAOptimizationResponse> {
+  const runId = `ga-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+  const res = await fetch(`${API_BASE_URL}/api/optimize-ga`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+    body: JSON.stringify({
+      run_id: runId,
+      ga_params: gaParams,
+      solar_params: solarParams,
+      boundaries,
+      initial_orientation: initialOrientation,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'GA optimization request failed' }));
+    throw new Error(err.detail || 'GA optimization request failed');
+  }
+  return res.json();
+}
+
+export async function fetchReferenceSolution(
+  solarParams: SolarSystemParams = defaultSolarParams,
+  boundaries: SearchBoundaries = defaultBoundaries
+): Promise<ReferenceSolution> {
+  const res = await fetch(`${API_BASE_URL}/api/reference`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      solar_params: solarParams,
+      boundaries,
+      grid_resolution: 35,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Reference grid search failed' }));
+    throw new Error(err.detail || 'Reference grid search failed');
+  }
+  return res.json();
+}
+
+export async function runCompareSingle(
+  psoParams: PSOParams,
+  gaParams: GAParams,
+  solarParams: SolarSystemParams,
+  boundaries: SearchBoundaries,
+  evaluationBudget: number,
+  initialOrientation?: { tilt: number; azimuth: number },
+  signal?: AbortSignal
+): Promise<CompareSingleResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/compare-single`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+    body: JSON.stringify({
+      pso_params: psoParams,
+      ga_params: gaParams,
+      solar_params: solarParams,
+      boundaries,
+      evaluation_budget: evaluationBudget,
+      initial_orientation: initialOrientation,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Paired comparison request failed' }));
+    throw new Error(err.detail || 'Paired comparison request failed');
+  }
+  return res.json();
+}
+
+export async function runCompareExperiment(
+  psoParams: PSOParams,
+  gaParams: GAParams,
+  solarParams: SolarSystemParams,
+  boundaries: SearchBoundaries,
+  benchmarkConfig: BenchmarkConfig = defaultBenchmarkConfig,
+  signal?: AbortSignal
+): Promise<CompareExperimentResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/compare-experiment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+    body: JSON.stringify({
+      pso_params: psoParams,
+      ga_params: gaParams,
+      solar_params: solarParams,
+      boundaries,
+      num_runs: benchmarkConfig.num_runs,
+      evaluation_budget: benchmarkConfig.evaluation_budget,
+      base_seed: benchmarkConfig.base_seed,
+      success_threshold_pct: benchmarkConfig.success_threshold_pct,
+      significance_level: benchmarkConfig.significance_level,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Comparative experiment request failed' }));
+    throw new Error(err.detail || 'Comparative experiment request failed');
   }
   return res.json();
 }

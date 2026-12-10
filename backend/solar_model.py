@@ -7,7 +7,7 @@ import pvlib
 from pvlib.location import Location
 from pvlib import irradiance
 
-from schemas import SolarSystemParams
+from schemas import SolarSystemParams, SearchBoundaries
 
 
 class SolarModelEngine:
@@ -21,6 +21,8 @@ class SolarModelEngine:
     def __init__(self):
         # Cache precomputed solar geometry and clearsky irradiance by configuration hash
         self._cache: Dict[str, Dict] = {}
+        # Cache grid-search reference optima by full objective & boundary hash
+        self._ref_cache: Dict[str, Dict] = {}
 
     def _get_config_hash(self, params: SolarSystemParams) -> str:
         data = {
@@ -190,16 +192,106 @@ class SolarModelEngine:
         params: SolarSystemParams,
     ) -> np.ndarray:
         """
-        Fast evaluation for array of orientations (e.g., all particles in PSO iteration).
+        Vectorized evaluation for an array of candidate orientations (tilt, azimuth)
+        using the identical pvlib isotropic transposition equations as evaluate_orientation.
         tilts: 1D array of shape (N,)
         azimuths: 1D array of shape (N,)
         returns: 1D array of energy_kwh_per_day of shape (N,)
         """
-        results = np.zeros(len(tilts), dtype=float)
-        for i in range(len(tilts)):
-            res = self.evaluate_orientation(tilts[i], azimuths[i], params)
-            results[i] = res["energy_kwh_per_day"]
+        tilts_arr = np.asarray(tilts, dtype=float)
+        azimuths_arr = np.asarray(azimuths, dtype=float)
+        n = len(tilts_arr)
+        if n == 0:
+            return np.array([], dtype=float)
+
+        data = self.get_precomputed_data(params)
+        sz = data["solar_zenith"][None, :]
+        sa = data["solar_azimuth"][None, :]
+        dni = data["dni"][None, :]
+        ghi = data["ghi"][None, :]
+        dhi = data["dhi"][None, :]
+        day_mask = data["daylight_mask"]
+        factor = params.panel_area_m2 * params.panel_efficiency
+        delta_t = data["delta_t_hours"]
+        num_days = data["num_days"]
+
+        results = np.zeros(n, dtype=float)
+        chunk_size = 4096
+        for start in range(0, n, chunk_size):
+            end = min(start + chunk_size, n)
+            t_chunk = tilts_arr[start:end][:, None]
+            a_chunk = azimuths_arr[start:end][:, None]
+
+            poa = irradiance.get_total_irradiance(
+                surface_tilt=t_chunk,
+                surface_azimuth=a_chunk,
+                solar_zenith=sz,
+                solar_azimuth=sa,
+                dni=dni,
+                ghi=ghi,
+                dhi=dhi,
+                albedo=params.ground_albedo,
+                model="isotropic",
+            )
+            poa_global = np.nan_to_num(np.asarray(poa["poa_global"], dtype=float))
+            poa_global[:, ~day_mask] = 0.0
+            daily_kwh = (np.sum(poa_global * factor, axis=1) * delta_t / 1000.0) / num_days
+            results[start:end] = np.round(daily_kwh, 4)
+
         return results
+
+    def reference_grid_search(
+        self,
+        params: SolarSystemParams,
+        boundaries: SearchBoundaries,
+        step_deg: float = 1.0,
+    ) -> Dict:
+        """
+        Independent grid-search reference approximation across allowed bounds at step_deg resolution
+        using the exact same solar-energy objective function.
+        Cached per full solar configuration + boundaries.
+        """
+        ref_key_data = {
+            "base": self._get_config_hash(params),
+            "area": params.panel_area_m2,
+            "eff": params.panel_efficiency,
+            "albedo": params.ground_albedo,
+            "min_t": boundaries.min_tilt,
+            "max_t": boundaries.max_tilt,
+            "min_a": boundaries.min_azimuth,
+            "max_a": boundaries.max_azimuth,
+            "step": step_deg,
+        }
+        ref_key = hashlib.md5(json.dumps(ref_key_data, sort_keys=True).encode()).hexdigest()
+        if ref_key in self._ref_cache:
+            return self._ref_cache[ref_key]
+
+        tilts = np.arange(boundaries.min_tilt, boundaries.max_tilt + 1e-9, step_deg)
+        if len(tilts) == 0 or tilts[-1] < boundaries.max_tilt - 1e-6:
+            tilts = np.append(tilts, boundaries.max_tilt)
+
+        azimuths = np.arange(boundaries.min_azimuth, boundaries.max_azimuth + 1e-9, step_deg)
+        if len(azimuths) == 0 or azimuths[-1] < boundaries.max_azimuth - 1e-6:
+            azimuths = np.append(azimuths, boundaries.max_azimuth)
+
+        tt, aa = np.meshgrid(tilts, azimuths)
+        flat_t = tt.ravel()
+        flat_a = aa.ravel()
+
+        energies = self.evaluate_batch(flat_t, flat_a, params)
+        best_idx = int(np.argmax(energies))
+
+        ref_result = {
+            "tilt": float(round(flat_t[best_idx], 2)),
+            "azimuth": float(round(flat_a[best_idx], 2)),
+            "energy_kwh_per_day": float(energies[best_idx]),
+            "grid_points_evaluated": int(len(energies)),
+            "tilt_step_deg": float(step_deg),
+            "azimuth_step_deg": float(step_deg),
+            "label": f"Grid-search approximation ({step_deg:g}° resolution)",
+        }
+        self._ref_cache[ref_key] = ref_result
+        return ref_result
 
     def get_solar_paths(
         self,

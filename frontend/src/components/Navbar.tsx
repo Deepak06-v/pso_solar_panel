@@ -18,12 +18,13 @@ export const Navbar: React.FC<NavbarProps> = ({ backendHealthy }) => {
   }, []);
 
   const navLinks = [
+    { label: 'Overview', href: '#hero' },
     { label: 'Solar Model', href: '#solar-problem' },
-    { label: 'Understanding PSO', href: '#understanding-pso' },
-    { label: 'Fitness Function', href: '#fitness-function' },
-    { label: 'Live Simulation', href: '#pso-simulation' },
-    { label: 'Experiment Lab', href: '#experiment-lab' },
-    { label: 'Results', href: '#results' },
+    { label: 'PSO & GA', href: '#understanding-algorithms' },
+    { label: 'Compare Lab', href: '#comparative-workspace' },
+    { label: 'Live Search', href: '#pso-simulation' },
+    { label: 'Analysis', href: '#comparative-analysis' },
+    { label: 'Report & Export', href: '#export-report' },
   ];
 
   return (
@@ -40,10 +41,10 @@ export const Navbar: React.FC<NavbarProps> = ({ backendHealthy }) => {
           </div>
           <div>
             <div className="text-sm font-semibold tracking-tight text-[#111111]">
-              SolarSwarm
+              SolarSwarm Lab
             </div>
             <div className="text-[11px] text-[#666666]">
-              PSO Research Laboratory
+              PSO vs. GA Comparative Study
             </div>
           </div>
         </a>
@@ -73,10 +74,10 @@ export const Navbar: React.FC<NavbarProps> = ({ backendHealthy }) => {
           </div>
 
           <a
-            href="#experiment-lab"
+            href="#comparative-workspace"
             className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#111111] hover:bg-[#333333] rounded-md transition-colors"
           >
-            Run Lab
+            Compare Lab
           </a>
         </div>
 
@@ -108,11 +109,11 @@ export const Navbar: React.FC<NavbarProps> = ({ backendHealthy }) => {
               {backendHealthy ? 'Engine Connected' : 'Connecting Engine'}
             </span>
             <a
-              href="#experiment-lab"
+              href="#comparative-workspace"
               onClick={() => setMobileMenuOpen(false)}
               className="px-3 py-1.5 text-xs font-medium text-white bg-[#111111] rounded-md"
             >
-              Run Lab
+              Compare Lab
             </a>
           </div>
         </div>

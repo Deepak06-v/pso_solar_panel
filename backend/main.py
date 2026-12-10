@@ -7,20 +7,30 @@ from schemas import (
     EvaluationResponse,
     OptimizationRequest,
     OptimizationResponse,
+    GAOptimizationRequest,
+    GAOptimizationResponse,
+    CompareSingleRequest,
+    CompareSingleResponse,
+    CompareExperimentRequest,
+    CompareExperimentResponse,
+    ReferenceSolution,
     LandscapeRequest,
     LandscapeResponse,
     SolarPathRequest,
     SolarSystemParams,
     SearchBoundaries,
     PSOParams,
+    GAParams,
 )
 from solar_model import solar_engine
 from pso_engine import PSOOptimizer
+from ga_engine import GAOptimizer
+from benchmark_engine import BenchmarkEngine
 
 app = FastAPI(
-    title="SolarSwarm - PSO Solar Orientation API",
-    description="Computational backend for Particle Swarm Optimization and pvlib-based solar energy modeling.",
-    version="1.0.0",
+    title="SolarSwarm - PSO vs GA Comparative Solar Optimization API",
+    description="Computational backend for comparative PSO vs Genetic Algorithm analysis using pvlib-based solar energy modeling.",
+    version="2.0.0",
 )
 
 # Allowed CORS Origins
@@ -52,15 +62,25 @@ app.add_middleware(
 )
 
 pso_optimizer = PSOOptimizer(solar_engine)
+ga_optimizer = GAOptimizer(solar_engine)
+benchmark_engine = BenchmarkEngine(solar_engine, pso_optimizer, ga_optimizer)
+
+
+def _validate_boundaries(boundaries: SearchBoundaries) -> None:
+    if boundaries.min_tilt >= boundaries.max_tilt:
+        raise ValueError("Minimum tilt must be strictly less than maximum tilt.")
+    if boundaries.min_azimuth >= boundaries.max_azimuth:
+        raise ValueError("Minimum azimuth must be strictly less than maximum azimuth.")
 
 
 @app.get("/api/health")
 def health_check():
     return {
         "status": "healthy",
-        "service": "SolarSwarm PSO Computational API",
-        "version": "1.0.0",
+        "service": "SolarSwarm Comparative PSO vs GA Computational API",
+        "version": "2.0.0",
         "solar_engine": "pvlib-ineichen-isotropic",
+        "algorithms": ["PSO", "GA"],
     }
 
 
@@ -153,6 +173,96 @@ def get_solar_paths(req: SolarPathRequest):
         return {"paths": paths}
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Solar path calculation failed: {str(e)}")
+
+
+@app.post("/api/optimize-ga", response_model=GAOptimizationResponse)
+def run_ga_optimization(req: GAOptimizationRequest):
+    """
+    Execute real-valued Genetic Algorithm (GA) optimization using identical solar objective function.
+    """
+    try:
+        ga_params = req.ga_params or GAParams()
+        solar_params = req.solar_params or SolarSystemParams()
+        boundaries = req.boundaries or SearchBoundaries()
+        _validate_boundaries(boundaries)
+
+        return ga_optimizer.optimize(
+            ga_params=ga_params,
+            solar_params=solar_params,
+            boundaries=boundaries,
+            initial_orientation=req.initial_orientation,
+            run_id=req.run_id,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"GA optimization failed: {str(e)}")
+
+
+@app.post("/api/reference", response_model=ReferenceSolution)
+def get_reference_solution(req: LandscapeRequest):
+    """
+    Compute 1° resolution grid-search reference approximation using the exact solar objective function.
+    """
+    try:
+        solar_params = req.solar_params or SolarSystemParams()
+        boundaries = req.boundaries or SearchBoundaries()
+        _validate_boundaries(boundaries)
+
+        ref = solar_engine.reference_grid_search(solar_params, boundaries, step_deg=1.0)
+        return ReferenceSolution(**ref)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Reference grid search failed: {str(e)}")
+
+
+@app.post("/api/compare-single", response_model=CompareSingleResponse)
+def run_compare_single(req: CompareSingleRequest):
+    """
+    Execute single paired runs of PSO and GA under identical solar model and evaluation budget.
+    """
+    try:
+        pso_params = req.pso_params or PSOParams()
+        ga_params = req.ga_params or GAParams()
+        solar_params = req.solar_params or SolarSystemParams()
+        boundaries = req.boundaries or SearchBoundaries()
+        _validate_boundaries(boundaries)
+
+        return benchmark_engine.compare_single(
+            pso_params=pso_params,
+            ga_params=ga_params,
+            solar_params=solar_params,
+            boundaries=boundaries,
+            evaluation_budget=req.evaluation_budget,
+            initial_orientation=req.initial_orientation,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Single comparative run failed: {str(e)}")
+
+
+@app.post("/api/compare-experiment", response_model=CompareExperimentResponse)
+def run_compare_experiment(req: CompareExperimentRequest):
+    """
+    Execute N independent paired runs (default 30) of PSO vs GA with deterministic seed schedule,
+    equal evaluation budget (default 1020), 1° grid-search reference, and Mann-Whitney U test.
+    """
+    try:
+        pso_params = req.pso_params or PSOParams()
+        ga_params = req.ga_params or GAParams()
+        solar_params = req.solar_params or SolarSystemParams()
+        boundaries = req.boundaries or SearchBoundaries()
+        _validate_boundaries(boundaries)
+
+        return benchmark_engine.compare_experiment(
+            pso_params=pso_params,
+            ga_params=ga_params,
+            solar_params=solar_params,
+            boundaries=boundaries,
+            num_runs=req.num_runs,
+            evaluation_budget=req.evaluation_budget,
+            base_seed=req.base_seed,
+            success_threshold_pct=req.success_threshold_pct,
+            significance_level=req.significance_level,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Comparative experiment failed: {str(e)}")
 
 
 if __name__ == "__main__":

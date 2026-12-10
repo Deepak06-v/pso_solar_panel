@@ -1,23 +1,21 @@
-# SolarSwarm — Interactive PSO Laboratory
+# SolarSwarm — Comparative Optimization Platform (PSO vs. GA)
 
-> **Particle Swarm Optimization: Finding the Best Solar Panel Orientation**  
-> An interactive educational and scientific platform for Nature-Inspired Computing and Computational Solar Geometry.
+> **Comparative Performance Analysis of Particle Swarm Optimization and Genetic Algorithm for Solar Panel Orientation Optimization**  
+> An experimental scientific platform comparing two nature-inspired metaheuristics on an identical clear-sky photovoltaic optimization problem.
 
 ---
 
 ## ☀️ Project Overview
 
-**SolarSwarm** is a responsive, single-page scientific simulation and educational laboratory designed to teach and demonstrate **Particle Swarm Optimization (PSO)** through the physical problem of finding the optimal tilt ($\beta$) and azimuth ($\gamma$) orientation of a fixed solar panel to maximize modeled average daily solar electrical energy (kWh/day).
+**SolarSwarm** extends the interactive Solar Panel Optimization platform into a fair, reproducible comparative benchmarking laboratory evaluating **Particle Swarm Optimization (PSO)** against a **Real-Valued Genetic Algorithm (GA)** on the exact same solar-energy objective function (`pvlib` Ineichen clear-sky irradiance + isotropic sky-diffuse transposition across 12 representative days at 15-minute intervals).
 
-### Key Highlights
-- **Real Computational Backend**: Built with **FastAPI**, **pvlib**, and **NumPy**. Solves real Ineichen clear-sky irradiance and isotropic transposition models across 12 representative seasonal days (15th of each month, 15-minute timesteps).
-- **Interactive 3D Solar Panel**: Built with **Three.js** and **React Three Fiber**. Features realistic individual monocrystalline solar cells, aluminum mounting structure, rotating azimuth and tilt axes, 3D compass ring, and dynamic sunlight rays.
-- **Live 2D Search Space & Heatmap**: High-performance canvas visualizer plotting particle positions, translucent historical trails, velocity vectors, personal best ($P_{\text{best}}$) rings, and global best ($G_{\text{best}}$) markers over the actual solar energy fitness landscape.
-- **Dynamic Playback Controls**: Play, pause, scrub through saved iterations with slider, step forwards/backwards, toggle trails and velocity vectors, and adjust animation speed (0.5× to 4×).
-- **Mathematical Explainer**: Interactive equation breakdown of the canonical velocity update formula, illustrating inertia ($w$), cognitive ($c_1$), and social ($c_2$) acceleration vectors in real time.
-- **Experiment Laboratory**: Full control over PSO hyperparameters, solar site geography (latitude, longitude, altitude, turbidity), module properties (area, efficiency, albedo), and search boundaries.
-- **Analytics & Convergence**: Non-decreasing $G_{\text{best}}$ convergence graphs via Recharts, before-and-after orientation comparisons, multi-run benchmarking lab, and CSV/JSON export.
-- **Cinematic Explainer Video Player**: Embedded 16:9 player with seeking, volume, and fullscreen support configured for `/PSO_Solar_Panel_Explainer.mp4` or `VITE_EXPLAINER_VIDEO_URL`.
+### Key Comparative Capabilities
+- **Identical Solar Objective & Equal Computational Budget**: Both PSO and GA optimize X = [tilt, azimuth] using the exact same `pvlib` objective function, search boundaries, seed schedules, and an explicitly enforced **1,020-evaluation budget** per run (`20 + 20 × 50`).
+- **Real-Valued Genetic Algorithm Engine**: Implements tournament selection (`k = 3`), BLX-α blend crossover (`p_c = 0.8`, `α = 0.5`), dimension-independent Gaussian mutation (`p_m = 0.1`, `σ = 5%` of range), and elitism (`k = 1`) reusing cached elite fitness.
+- **30-Run Independent Benchmarking & 1° Grid Reference**: Runs 30 paired reproducible seeds (configurable), benchmarks optimization gaps against an independent 1° grid-search reference (11,041 points), and aligns convergence curves on **Cumulative Fitness Evaluations**.
+- **Statistical Inference & Box Plots**: Calculates mean, median, SD, Q1, Q3, IQR, optimization gap, success rate (≤ 1% gap), run-time distributions, distribution box plots, and two-sided **Mann–Whitney U** hypothesis testing.
+- **Live Search & Overlay Visualizations**: Interactive 3D solar panel scene, Viridis fitness landscape heatmap with separate live PSO Swarm playback, live GA Population evolutionary playback, and Combined Search-Space Trajectory Overlay.
+- **Academic Exports & Report Summary**: One-click CSV exports (PSO runs, GA runs, Combined runs, Evaluation-aligned convergence, Statistical summary), complete JSON export, auto-populated Markdown academic report, and `localStorage` experiment archive.
 
 ---
 
@@ -84,24 +82,23 @@
 
 ---
 
-## 🧪 Running the Scientific Test Suite
+## 🧪 Running the Scientific Test Suites
 
-Verify all mathematical invariants (boundary enforcement, GBest monotonicity, PBest non-regression, parameter sensitivity, and objective function consistency):
+Verify all mathematical invariants (PSO bounds/monotonicity/PBest, GA budget/elitism/BLX-α/mutation, 30-run comparative protocol, Mann–Whitney U statistics, and shared objective function consistency):
 
 ```bash
 python backend/test_suite.py
+python backend/test_comparative_suite.py
 ```
 
-Expected output:
-```
-✓ Test 1: Solar orientation sensitivity and component conservation verified.
-✓ Test 2: GBest strict monotonicity and history match verified.
-✓ Test 3: Particle PBest non-regression invariant verified across all iterations.
-✓ Test 4: Strict boundary clipping and velocity constraint verified.
-✓ Test 5: Swarm dimension and iteration scaling verified.
-✓ Test 6: Landscape heatmap mathematical consistency verified.
-Ran 6 tests in 1.7s - OK
-```
+### API Endpoints
+- `GET /api/health` — Engine status (`PSO`, `GA`, `pvlib-ineichen-isotropic`)
+- `POST /api/evaluate` — Evaluate single orientation `[tilt, azimuth]`
+- `POST /api/optimize` — Single PSO run with full iteration history
+- `POST /api/optimize-ga` — Single Real-Valued GA run with full generation history
+- `POST /api/compare-single` — Paired 1v1 PSO vs GA run with 1° grid reference
+- `POST /api/compare-experiment` — Multi-run comparative benchmark (default 30 runs, 1,020 evals, Mann–Whitney U)
+- `POST /api/landscape` & `POST /api/reference` — Shared objective heatmap & 1° reference scan
 
 ---
 
@@ -150,7 +147,11 @@ $$x_i(t+1) = x_i(t) + v_i(t+1)$$
 - **Velocity clamping**: $v_{i, d} \in [-v_{\max, d}, v_{\max, d}]$ where $v_{\max, d} = 0.20 \times (\text{span}_d)$
 - **Boundary collisions**: Positions are clipped to feasible bounds and the affected velocity component is reset to 0.
 
-### 2. Photovoltaic Plane-of-Array (POA) Irradiance
+### 2. Real-Valued Genetic Algorithm (GA)
+- **Representation**: Continuous chromosome $X = [\theta, \phi]$.
+- **Selection & Recombination**: $k$-way Tournament Selection ($k=3$), BLX-$\alpha$ blend crossover ($p_c = 0.8, \alpha = 0.5$), dimension-independent Gaussian mutation ($p_m = 0.1$, $\sigma = 5\%$ of range), and elitism ($1$ individual reusing stored fitness) strictly bounded to `1,020` objective evaluations.
+
+### 3. Photovoltaic Plane-of-Array (POA) Irradiance
 $$G_{\text{POA}, t} = G_{b, \text{POA}, t} + G_{d, \text{POA}, t} + G_{r, \text{POA}, t}$$
 $$P_t = G_{\text{POA}, t} \times A \times \eta \quad [\text{Watts}]$$
 $$E_{\text{day}} = \frac{1}{12} \sum_{m=1}^{12} \sum_{t=1}^{N_t} \frac{P_{m, t} \times \Delta t}{1000} \quad [\text{kWh/day}]$$
