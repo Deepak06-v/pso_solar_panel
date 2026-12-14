@@ -1,0 +1,9 @@
+{
+  "tilt": 14.0,
+  "azimuth": 178.0,
+  "energy_kwh_per_day": 2.3556,
+  "grid_points_evaluated": 11041,
+  "tilt_step_deg": 1.0,
+  "azimuth_step_deg": 1.0,
+  "label": "Grid-search approximation (1\u00b0 resolution)"
+}

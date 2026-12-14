@@ -1,0 +1,152 @@
+{
+  "pso_evals_to_ref": {
+    "mean": 116.67,
+    "median": 110.0,
+    "std": 63.48,
+    "iqr": 95.0,
+    "min": 20,
+    "max": 240,
+    "values": [
+      60,
+      140,
+      140,
+      60,
+      20,
+      240,
+      60,
+      140,
+      220,
+      100,
+      160,
+      120,
+      60,
+      240,
+      80,
+      100,
+      80,
+      60,
+      120,
+      200,
+      200,
+      80,
+      140,
+      20,
+      160,
+      120,
+      200,
+      60,
+      60,
+      60
+    ]
+  },
+  "ga_evals_to_ref": {
+    "mean": 118.8,
+    "median": 115.0,
+    "std": 62.4,
+    "iqr": 57.0,
+    "min": 20,
+    "max": 324,
+    "values": [
+      77,
+      191,
+      172,
+      39,
+      20,
+      134,
+      115,
+      134,
+      115,
+      115,
+      324,
+      77,
+      96,
+      210,
+      115,
+      134,
+      115,
+      115,
+      96,
+      58,
+      77,
+      134,
+      96,
+      20,
+      134,
+      58,
+      210,
+      77,
+      172,
+      134
+    ]
+  },
+  "mann_whitney_convergence_evals": {
+    "u_statistic": 459.0,
+    "p_value": 0.8997091143240069,
+    "rank_biserial_r": -0.02
+  },
+  "mann_whitney_runtime": {
+    "u_statistic": 73.0,
+    "p_value": 2.6003576514464882e-08,
+    "rank_biserial_r": 0.8378
+  },
+  "baseline_30_180": {
+    "energy_kwh_per_day": 2.2756,
+    "beam_component_kwh": 1.9824,
+    "diffuse_component_kwh": 0.2624,
+    "ground_component_kwh": 0.0308,
+    "poa_global_mean_irradiance": 589.53
+  },
+  "optimal_components": {
+    "energy_kwh_per_day": 2.3557,
+    "beam_component_kwh": 2.0719,
+    "diffuse_component_kwh": 0.2772,
+    "ground_component_kwh": 0.0066,
+    "poa_global_mean_irradiance": 610.28
+  },
+  "budget_sensitivity_30runs": [
+    {
+      "budget": 100,
+      "pso_mean": 2.3555,
+      "pso_std": 0.00033,
+      "pso_worst": 2.3541,
+      "ga_mean": 2.355,
+      "ga_std": 0.001497,
+      "ga_worst": 2.3495,
+      "mw_u": 479.0,
+      "mw_p": 0.666926
+    },
+    {
+      "budget": 200,
+      "pso_mean": 2.3557,
+      "pso_std": 6.8e-05,
+      "pso_worst": 2.3555,
+      "ga_mean": 2.3556,
+      "ga_std": 0.000237,
+      "ga_worst": 2.3547,
+      "mw_u": 373.5,
+      "mw_p": 0.147242
+    },
+    {
+      "budget": 400,
+      "pso_mean": 2.3557,
+      "pso_std": 0.0,
+      "pso_worst": 2.3557,
+      "ga_mean": 2.3557,
+      "ga_std": 1.8e-05,
+      "ga_worst": 2.3556,
+      "mw_u": 465.0,
+      "mw_p": 0.333711
+    },
+    {
+      "budget": 1020,
+      "pso_mean": 2.3557,
+      "pso_std": 0.0,
+      "pso_worst": 2.3557,
+      "ga_mean": 2.3557,
+      "ga_std": 0.0,
+      "ga_worst": 2.3557,
+      "mw_u": 450.0,
+      "mw_p": 1.0
+    }
+  ]
+}
